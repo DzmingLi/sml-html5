@@ -1,0 +1,6 @@
+Library
+  signature HTML5
+  structure HTML5
+is
+  $/basis.cm
+  html5.sml

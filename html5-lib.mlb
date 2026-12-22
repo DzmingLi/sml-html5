@@ -1,0 +1,5 @@
+local
+  $(SML_LIB)/basis/basis.mlb
+in
+  html5.sml
+end
