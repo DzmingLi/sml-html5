@@ -1,140 +1,1012 @@
-#+TITLE: sml-html5
+#+TITLE: html
+#+OPTIONS: ^:{}
 
-用 Standard ML 函数组装 HTML5 页面，在编译时检查常见的嵌套错误。只依赖 Standard ML Basis Library。当前能生成 36 种 HTML 元素，完整清单和待办事项见 [[*Roadmap][Roadmap]]。
+The ~html~ library for Standard ML targets the [[https://html.spec.whatwg.org/multipage/][HTML Living Standard]]. Use it to build, parse, inspect, and render HTML. 
+The compiler checks element placement and attribute combinations. The parser uses ML-ULex, ML-Antlr, and the ML-LPT runtime to build the same typed nodes. The printer escapes text and leaves the interpretation of attribute values to the browser.
 
-* 写一个页面
+The library depends on [[https://github.com/DzmingLi/Calendar][Calendar]]. Keep the two checkouts side by side as ~sml-html/~ and ~Calendar/~. Both build files expose the same ~Calendar~ structure used by [[*Typed input values][date and time inputs]].
 
-#+begin_src sml
-open HTML5
+* Scope
 
-val heading : flow = mkH1 [] "Notes & essays"
-val titleLink : flow = mkA [("href", "/jingmen/")] "A weekend in Jingmen"
-val posts = UL [] [LI [] [titleLink]]
-val page = document "en" [TITLE [] "Notes"] [MAIN [] [heading, posts]]
-#+end_src
+The library targets the [[https://html.spec.whatwg.org/multipage/][HTML Living Standard]] and modern, standards-conforming HTML. Legacy HTML standards such as HTML 4.01 and XHTML are not supported, and the parser does not emulate browser error recovery for malformed documents.
 
-标签名参考 SML/NJ 的 [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4.sig][HTML4]]。第一个参数是属性列表。~P [] [PCDATA "Hello"]~ 和 ~mkP [] "Hello"~ 生成相同的段落。~mkP~ 适合纯文字，~P~ 还能容纳链接、日期和图片。~document~ 返回带有文档类型声明的 HTML 字符串。
+- Only the short HTML doctype is accepted.
+- Omitted tags that the HTML syntax allows are parsed, but mismatched or malformed markup is rejected instead of being repaired.
+- Only an omitted script type or ~text/javascript~ is treated as classic JavaScript.
+- Repeated attributes are preserved in parsed markup; browsers use the first occurrence.
+- Runtime authoring restrictions on parsed or printed markup are left to the browser; the type checker covers construction.
+- Named and numeric character references must end with a semicolon, and Windows-1252 numeric remapping is not applied.
+- Obsolete HTML4 presentational elements and attributes are not part of the interface.
 
-在[[file:example.sml][完整示例]]中，公告里的链接包住日期，文章列表里的链接同时包住标题和摘要。
-
-* Roadmap
-
-** 已完成
-
-- [X] 用标签函数组装页面。[[file:html5.sml][HTML5 签名]] 提供 33 个标签构造函数，~document~ 自动生成 =html= 、 =head= 和 =body= 。
-- [X] 输出时转义普通文字和属性值，支持插入已有的 HTML 片段和 SVG 图标。
-- [X] 在编译期区分文档头部、正文、行内内容和列表项，拒绝嵌套链接等[[*编译器检查哪些内容][常见错误]]。
-- [X] 让 =A= 继承外层的内容类别。正文中的链接可以包住标题、段落和列表，段落中的链接只接受行内内容。
-- [X] 支持 [[file:html5-lib.cm][SML/NJ]] 和 [[file:html5-lib.mlb][MLton]]。
-
-** 元素覆盖
-
-对照 [[https://html.spec.whatwg.org/multipage/indices.html#elements-3][WHATWG 元素索引]] 核对（2026-12-23），下表列出 113 种 HTML 元素，其中 36 种可生成，77 种尚无构造函数。统计不含 SVG、MathML 和自定义元素。
-
-| 用途           | 已支持                                         | 尚未实现                                          |
-|----------------+------------------------------------------------+---------------------------------------------------|
-| 文档骨架       | =html head body=                               | —                                                 |
-| 文档元数据     | =title meta link=                              | =base style=                                      |
-| 脚本与组件     | =script=                                       | =noscript template slot=                          |
-| 页面区域       | =header nav main section article aside footer= | =address search=                                  |
-| 标题           | =h1 h2 h3=                                     | =h4 h5 h6 hgroup=                                 |
-| 段落与分组     | =div p blockquote=                             | =pre hr=                                          |
-| 列表           | =ul li dl dt dd=                               | =ol menu=                                         |
-| 行内语义       | =a span time=                                  | =abbr cite data dfn mark q small=                 |
-| 强调与标记     | =b i=                                          | =em strong s u sub sup=                           |
-| 代码与输入     | —                                              | =code kbd samp var=                               |
-| 排版与注音     | —                                              | =br wbr bdi bdo ruby rt rp=                       |
-| 修订           | —                                              | =ins del=                                         |
-| 图片与插图     | =img figure=                                   | =figcaption picture source map area=              |
-| 音视频         | —                                              | =audio video track=                               |
-| 嵌入与绘图     | —                                              | =iframe embed object canvas=                      |
-| 表格结构       | —                                              | =table caption colgroup col thead tbody tfoot=    |
-| 表格行与单元格 | —                                              | =tr th td=                                        |
-| 表单           | =label input button=                           | =form fieldset legend textarea output=            |
-| 选项与选择器   | —                                              | =select selectedcontent datalist optgroup option= |
-| 交互与计量     | =dialog=                                       | =details summary meter progress=                  |
-
-** 后续工作
-
-新增标签按实际写作需求安排。已有标签的支持范围也有待扩展。
-
-- [ ] 让 =DL= 支持多个名称对应一个说明，或一个名称对应多个说明。目前每组只有一对 =DT= 和 =DD= 。
-- [ ] 支持内联脚本和正文中的脚本。目前 =SCRIPT= 只用于文档头部的外部脚本。
-- [ ] 检查属性是否适用于对应元素、必要属性是否齐全。例如，链接的后代元素不能带 =tabindex= 。目前属性由字符串对表示。
-- [ ] 检查整页结构，例如拒绝同一页面出现多个没有 =hidden= 属性的 =MAIN= 。
-
-** TODO 改进跨位置复用
-
-若 Standard ML 将来支持多态变体所需的行多态，用[[*跨位置复用节点][日期示例]]检验能否直接传入同一个日期节点，同时仍能拒绝嵌套链接。
-
-* 编译器检查哪些内容
-
-[[file:html5.sml][html5.sml]] 的开头是签名，下面是实现。~('scope, 'mode) content~ 的两个参数分别表示当前位置允许的内容类别、是否允许交互元素。实现中它们都不占用额外的节点字段，这就是幻影类型。
-
-| 位置               | 子节点约束                         | 例子                                     |
-|--------------------+------------------------------------+------------------------------------------|
-| 文档头部           | =head_content=                     | =TITLE= 、 =META= 、 =LINK= 、 =SCRIPT=  |
-| =DIV= 、 =ARTICLE= | ~'mode flow_content~               | 段落、列表、图片、文字                   |
-| =P= 、 =H2=        | ~'mode phrasing_content~           | 日期、图片、行内文字                     |
-| =A=                | ~('scope, no_interactive) content~ | 允许的内容由外层决定，禁止嵌套链接和按钮 |
-| =BUTTON=           | =passive=                          | 非交互的行内内容                         |
-| =UL=               | ~'mode li~                         | =LI= 或 =mkLI=                           |
-| =DL=               | ~term * 'mode dd~                  | 每组恰好一个 =DT= 和一个 =DD=            |
-
-** 一个链接包住标题和摘要
+* Build a page
 
 #+begin_src sml
-val story : flow =
-  A [("href", "/jingmen/")]
-    [mkH2 [] "A weekend in Jingmen", mkP [] "A trip with friends."]
-val preview = DIV [] [story]
+open HTML HTMLAttrs
+infix 6 %
+
+val heading : default_flow = H1 (noAttrs, [TEXT "Notes & essays"])
+val titleLink : default_flow = A (class "entry" % href "/jingmen/", [TEXT "A weekend in Jingmen"])
+val posts = UL (noAttrs, [LI (noAttrs, [titleLink])])
+val page = HTMLPrint.document "en" [TITLE (noAttrs, "Notes")] [MAIN (noAttrs, [heading, posts])]
 #+end_src
 
-在 ~A~ 的签名里，参数和结果共用 ~'scope~ 。因此 ~DIV~ 中的链接能容纳标题和段落。换成 ~P~ 包住这个链接，编译器会报错，因为标题和段落都不能放在段落里。~P [] [A [] [TIME [] "March 24"]]~ 则可以通过。
+Like [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4.sig][SML/NJ's HTML4 library]], this library uses datatype constructors for elements. A paragraph takes a pair of attributes and children. Write ~P (noAttrs, [TEXT "Hello"])~ for a paragraph without attributes. Combine attributes with ~%~, and declare ~infix 6 %~ in each file that uses the operator.
 
-~A~ 要求外层允许交互元素，内部固定为 ~no_interactive~ 。~DIV~ 、 ~P~ 和 ~SPAN~ 等容器把同一个 ~'mode~ 继续传给子节点。因此 ~A [] [DIV [] [P [] [mkA [] "Link"]]]~ 仍会被拒绝。这个检查发生在编译时。
+Use ~HTMLPrint.render~ for a single flow node and ~HTMLPrint.document~ for a whole page.
 
-* 写页面时的限制
+The [[file:example.sml][complete example]] opens ~HTML~ and ~HTMLAttrs~ inside a ~let~ to keep the names local. The snippets here share the first ~open~ declaration and can be read in sequence.
 
-** 跨位置复用节点
+* Modules
 
-Standard ML 支持参数多态。它缺少 OCaml 那样的多态变体，难以直接表达一个节点同时属于多个允许的标签集合。[[https://ocsigen.org/tyxml/latest/tyxml/Html_types/index.html][TyXML]] 可以让下面这个函数接收一个已经构造好的日期节点。
+The four HTML structures follow the division of work in [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4-lib.cm][SML/NJ's HTML4 library]]. The public parser and printer signatures live in [[file:html-lib.sml][html-lib.sml]]. It exposes the checked tree and the operations that read or write it together, keeping the internal representation of the placement types private.
 
-#+begin_src ocaml
-open Tyxml.Html
-let display linked date =
-  if linked then a ~a:[a_href "/news/"] [date] else div [date]
-let news = display true (time [txt "2025-03-24"])
-#+end_src
-
-这个例子在 TyXML 中能通过类型检查，直接翻成下面的 SML 会编译失败。参数 =date= 在函数中只有一个类型。第一条分支把它放进 =A= ，因此它的交互模式被定为 =no_interactive= 。第二条分支的 =DIV= 沿用子节点的模式，结果也成了 =no_interactive= 。两条分支的结果必须同型，但第一条分支返回的链接要求 =allow_interactive= 。
+| Module                               | Responsibility                                         |
+|--------------------------------------+--------------------------------------------------------|
+| [[file:html.sml][HTML]]              | Build and match nodes such as ~P~, ~IMG~, and ~A~.     |
+| [[file:html-attrs.sml][HTMLAttrs]]   | Build checked attributes with ~class~, ~src~, and ~%~. |
+| [[file:html-parser.sml][HTMLParser]] | Parse HTML and convert it to a checked document.       |
+| [[file:html-print.sml][HTMLPrint]]   | Render a node or a document as an HTML string.         |
+| [[file:mathml.sml][MathML]]          | Build and match mathematical expressions in ~MATH~.    |
+| [[file:svg.sml][SVG]]                | Build and match vector graphics in ~HTML.SVG~.         |
 
 #+begin_src sml
-(* 编译失败 *)
-fun display linked date =
-  if linked then A [("href", "/news/")] [date] else DIV [] [date]
+val note : HTML.default_flow = HTML.P (HTMLAttrs.class "note", [HTML.TEXT "A & B"])
+val noteHtml = HTMLPrint.render note
 #+end_src
 
-实际写页面时可以传入日期字符串，在使用位置调用构造函数。类型检查器会分别推断两次调用的结果类型。
+The public ~P~ constructor lets you inspect and rebuild a paragraph by pattern matching. Its attribute set is abstract. ~HTMLAttrs.toList~ returns the name-value pairs for inspection. Rebuilding a paragraph requires a checked attribute set, so passing the list back to ~P~ is a type error.
+
+The private module [[file:html-check.sml][HTMLCheck]] handles attribute lookup, custom attribute names, script kind checks, and raw text boundaries. No document-wide validation pass is required to print a fragment.
+
+SML/NJ's legacy ~$/html3-lib.cm~ also exports a structure named ~HTML~. To use both libraries in one interactive session, load the legacy library first and bind ~structure LegacyHTML = HTML~ before loading ~html-lib.cm~. You can then use ~LegacyHTML.P~ and ~HTML.P~ in the same expression.
+
+* Inspect and transform nodes
+
+Use the same constructor to build a node and to match it. The following function changes a paragraph into a heading, keeping the attributes and children.
 
 #+begin_src sml
-fun display linked day =
-  let fun date () = TIME [] day
-  in if linked then A [("href", "/news/")] [date ()] else DIV [] [date ()] end
+fun promote (P args) = H2 args
+  | promote node = node
+
+val intro : default_flow =
+  P (class "intro", [TEXT "Read ", A (href "/notes/", [TEXT "the notes"])])
+val html = HTMLPrint.render (promote intro)
 #+end_src
 
-** 值限制
+#+begin_src html
+<h2 class="intro">Read <a href="/notes/">the notes</a></h2>
+#+end_src
 
-上面那个参数冲突在没有 =val= 时也会发生。另一个容易遇到的问题是 SML 的[[https://smlnj.org/doc/Conversion/types.html][值限制]]。如果把 ~fun date () = TIME [] day~ 改成 ~val date = TIME [] day~ ，函数调用结果的类型参数不会被泛化。多个位置要求同一种类型时可以直接复用这个值。跨位置时保留 ~fun date ()~ 更方便。
+In ~P args~, the variable ~args~ holds the pair that ~H2~ also accepts. To change just the children of a link, match the two parts separately.
 
-** 已有标记的检查边界
+#+begin_src sml
+fun promoteInsideLink (A (attrs, children)) = A (attrs, map promote children)
+  | promoteInsideLink node = node
 
-普通文字和属性值在输出时转义。~toHtmlNode~ 和 ~svgIcon~ 会原样插入已有标记，内部标签不会经过类型检查。~toHtmlNode~ 产生的片段不能放在链接里。~svgIcon~ 只应用于已确认不含交互元素的 SVG 图标。
+val card : default_flow = A (href "/notes/", [P (noAttrs, [TEXT "Notes"])])
+val cardHtml = HTMLPrint.render (promoteInsideLink card)
+#+end_src
 
-* 参考资料
+The children keep their original types. Rebuilding ~A~ still excludes interactive descendants. A pattern such as ~TEXT s~ gives you the original string, including any ampersands. Rendering escapes the string.
 
-- [[https://html.spec.whatwg.org/multipage/indices.html#elements-3][WHATWG HTML 元素索引]]和[[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element][链接的内容模型]]用于核对元素覆盖范围、链接在不同位置允许的内容及后代限制。
-- TyXML 的 [[https://ocsigen.org/tyxml/latest/tyxml/Tyxml_html/index.html][Tyxml_html]] 和 [[https://ocsigen.org/tyxml/latest/tyxml/Html_types/index.html][Html_types]] 展示了构造函数如何用多态变体表达标签集合。上面的链接和日期示例用它们作对照。
-- Martin Elsman 和 Ken Friis Larsen 的 [[https://elsman.com/pdf/padl2004.pdf#page=5][Typing XHTML Web Applications in ML]]（2004）图 2 展示了如何用幻影类型在 Standard ML 中表达嵌套约束。
-- SML/NJ 的 [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4.sig][HTML4 签名]]和 [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML3/make-html.sml][MakeHTML]] 是大写标签名及 ~mkP~ 等简写的命名参考。
-- SML/NJ 的 [[https://smlnj.org/doc/Conversion/types.html][SML '97 Types and Type Checking]] 说明了值限制，以及将表达式改写成函数的做法。
+~attributes intro~ returns the name-value pairs in source order. Use ~headAttributes~ on head elements and ~globalAttributes~ on a set of global attributes obtained by pattern matching. Reuse the original checked attributes when building another node. The compiler rejects plain lists of name-value pairs as constructor arguments.
+
+* Parse a document
+
+~HTMLParser.fromString~ returns ~SOME~ with a document of type ~HTML.html~ on success. Match its ~HTML~, ~HEAD~, and ~BODY~ constructors to inspect or change the document. This example uses ~promote~ from the previous section to turn a paragraph into a heading.
+
+#+begin_src sml
+val input = "<p class='intro'>Notes &amp; essays</p>"
+val updated =
+  case HTMLParser.fromString input of
+    SOME (HTML (attrs, head, BODY (bodyAttrs, children))) =>
+      SOME (HTMLPrint.toString (HTML (attrs, head, BODY (bodyAttrs, map promote children))))
+  | NONE => NONE
+#+end_src
+
+The result contains ~<h2 class="intro">Notes &amp; essays</h2>~ in the body. ~HTMLPrint.toString~ keeps the attributes on all three document elements. The shorter ~HTMLPrint.document~ builds the same document structure from a language, a list of head elements, and a list of body nodes.
+
+The parser also exposes two steps, following [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4-parser.sml][SML/NJ's HTML4Parser]].
+
+1. ~HTMLParser.parseStream~ reads a ~TextIO.instream~ to the end and leaves it open. It requests tokens as needed and returns a tree of ~HTMLParser.Element~ and ~HTMLParser.Text~ nodes. Lexical errors, mismatched tags, and parses that require token insertion or deletion return ~NONE~.
+2. ~HTMLParser.fromParseTree~ converts that tree to an ~HTML.html option~. It checks required attributes and where each tag occurs, while unknown attributes are preserved for the browser. For example, ~<img src="a.png">~ has a syntax tree, but conversion returns ~NONE~ because ~alt~ is missing.
+
+The [[file:html.g][ML-Antlr grammar]] parses whole documents. Optional end tags, raw text, lists, tables, and foreign content use the same grammar rules. A lexical or grammar error returns ~NONE~. Use ~fromParseTree~ on a document to check its content model. There is no public fragment or prefix-reader entry point.
+
+** Parsing rules
+
+The [[file:html.l][ML-ULex lexer]] reads UTF-8 input, skips comments, and folds tag and attribute names to lowercase. Attribute values are preserved verbatim, and repeated attributes are preserved in source order. It uses separate states for attributes, comments, and the contents of =title=, =textarea=, =iframe=, =style=, and =script=. In a script, for example, the less-than sign in =a < b= stays in the text. The parser decodes [[https://html.spec.whatwg.org/entities.json][named]] and numeric character references terminated by a semicolon in ordinary text, titles, text areas, and attributes. Semicolonless legacy names and unterminated numeric references stay literal. HTML script and style text stays literal. In [[*SVG][inline SVG]], both elements use character data and decode references.
+
+The [[file:html.g][ML-Antlr grammar]] supplies missing document elements. The [[https://html.spec.whatwg.org/multipage/syntax.html#optional-tags][optional tag rules]] allow an empty body to omit both tags. The following example parses as a document with a title and an empty body.
+
+#+begin_src sml
+val minimalPage = HTMLParser.fromString "<!doctype html>\n<title>Hello</title>"
+val hasEmptyBody =
+  case minimalPage of
+    SOME (HTML (_, HEAD (_, [TITLE (_, "Hello")]), BODY (_, []))) => true
+  | _ => false
+#+end_src
+
+The document parser returns ~NONE~ for empty input. It handles omitted end tags for =p=, =li=, =dt=, =dd=, =rt=, =rp=, =option=, =optgroup=, and table elements. Bare rows directly inside a table receive an implicit ~TBODY~. Bare rows inside a template stay in the template. The parser skips structural indentation in the head, tables and option lists. It preserves text within paragraphs, cells, and options.
+
+For example, ~<p>One<p>Two</p>~ produces two sibling paragraphs. The [[file:html.g][paragraph production]] applies the [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-p-element][paragraph end tag rules]] within each parent. An inline element such as =span= stays in the paragraph. A following =div= ends it. At the end of a parent, the parser closes any remaining paragraph. The printer always writes ~</p>~.
+
+Use the parser with the elements and attributes supported by this library. It accepts the short HTML doctype, embedded [[*MathML][MathML]] expressions, and inline [[*SVG][SVG]] graphics. Markup that the grammar or the typed constructors cannot represent still returns ~NONE~. The parser does not implement full browser error recovery, sanitize markup, or execute scripts.
+
+After changing ~html.l~ or ~html.g~, run ~ml-ulex html.l~ or ~ml-antlr html.g~ respectively. The library includes both generated files, ~html.l.sml~ and ~html.g.sml~, for builds without the generators. The [[https://smlnj.org/doc/ml-lpt/manual.pdf][ML-LPT manual]] describes both specification languages and the runtime.
+
+
+* Heading groups
+
+An [[https://html.spec.whatwg.org/multipage/sections.html#the-hgroup-element][hgroup]] has exactly one heading. Supply its level (~Level1~ through ~Level6~), attributes, and phrasing content in ~HEADING~. The lists before and after the heading accept ~GROUP_P~, ~GROUP_SCRIPT~, and ~GROUP_TEMPLATE~.
+
+#+begin_src sml
+val introduction : default_flow =
+  HGROUP (noAttrs, [],
+    HEADING (Level2, id "notes", [TEXT "Notes"]),
+    [GROUP_P (noAttrs, [TEXT "Short articles about Standard ML"])])
+#+end_src
+
+* Tables
+
+~TABLE~ takes attributes and a record. The printer follows the [[https://html.spec.whatwg.org/multipage/tables.html#the-table-element][HTML table content model]] regardless of the order of the record fields. The caption comes first, followed by the columns, head, bodies, and foot. The ~caption~, ~head~, and ~foot~ fields take at most one section each. Only ~TBODY~ fits in ~bodies~.
+
+#+begin_src sml
+val scores : default_flow =
+  TABLE (noAttrs,
+    {caption=SOME (CAPTION (noAttrs, [TEXT "Scores"])),
+     columns=[],
+     head=SOME (THEAD (noAttrs,
+       [TR (noAttrs, [TH (id "name" % scope Col, [TEXT "Name"]),
+                     TH (id "score" % scope Col, [TEXT "Score"])])])),
+     bodies=[TBODY (noAttrs,
+       [TR (noAttrs, [TD (headers "name", [TEXT "A"]),
+                     TD (headers "score", [TEXT "10"])])])],
+     foot=NONE})
+#+end_src
+
+Use ~foot=SOME (TFOOT (noAttrs, rows))~ to add a footer. Each row group contains ~TR~ nodes, and each row contains ~TH~ or ~TD~ cells. When parsing HTML, both ~fromString~ and ~fromParseTree~ reject a ~tbody~ following a ~tfoot~.
+
+A cell can contain several nodes. For example, ~TD (colSpan 2, [TEXT "Total ", EM (noAttrs, [TEXT "so far"])])~ spans two columns and emphasizes the last two words.
+
+A ~COLGROUP~ takes its own attributes and a list of column attribute sets, for example ~COLGROUP (noAttrs, [span 2, noAttrs])~. Use ~COLGROUP_SPAN (span 2)~ for a group spanning two columns without explicit children.
+
+For a [[https://html.spec.whatwg.org/multipage/tables.html#the-colgroup-element][column group]] with templates, use ~COLGROUP_WITH_TEMPLATES~ with ~GROUP_COL~ and ~GROUP_COL_TEMPLATE~. A group with a ~span~ has no children.
+
+Use ~TABLE_WITH_SCRIPTS~ when a script or template is a direct child of the table. The second argument holds any scripts or templates before the first section. Pair each section or column group with its following siblings of type ~script_support~. The example puts the script between the head and body. The ~TABLE~ record and the order of its sections stay the same for ordinary tables.
+
+#+begin_src sml
+val results : default_flow =
+  TABLE_WITH_SCRIPTS (noAttrs, [],
+    {caption=NONE, columns=[],
+     head=SOME (THEAD (noAttrs, []), [SUPPORT_SCRIPT (INLINE_SCRIPT (noAttrs, "init()"))]),
+     bodies=[(TBODY (noAttrs, []), [])], foot=NONE})
+#+end_src
+
+~rowSpan 0~ reaches the end of its row group. Use ~headers "name score"~ to refer to header cells by ID. The library preserves the supplied spans and references. The browser builds the [[https://html.spec.whatwg.org/multipage/tables.html#processing-model-1][table grid]].
+
+* Forms and controls
+
+A [[https://html.spec.whatwg.org/multipage/forms.html#the-form-element][form]] can contain links, buttons, and inputs. It cannot contain another form, even through a list item, a table cell, or a fragment.
+
+#+begin_src sml
+val searchForm : default_flow =
+  FORM (action "/search",
+    [DIV (noAttrs, [INPUT (name "q"), BUTTON (noAttrs, [TEXT "Search"])]),
+     A (href "/help", [TEXT "Help"])])
+#+end_src
+
+Replacing the ~INPUT~ with ~FORM (noAttrs, [])~ causes a type error. The outer form requires ~inside_form~ for its children. The ~DIV~ passes that requirement on to the inner form, which requires ~outside_form~. For HTML supplied as a string, ~HTMLParser.fromString~ returns ~NONE~ on the same nesting. A [[https://html.spec.whatwg.org/multipage/scripting.html#the-template-element][template]] starts a separate tree, so its contents can have their own form.
+
+** Inputs and labels
+
+~LABEL~ takes a list of phrasing nodes, following [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4.sig][SML/NJ's HTML4 signature]]. Use ~LABEL (labelFor "q", [TEXT "Search"])~ for a text label or put the control inside the label.
+
+#+begin_src sml
+val remember : default_flow =
+  LABEL (noAttrs, [INPUT (inputType Checkbox % name "remember" % checked),
+                   TEXT " ", STRONG (noAttrs, [TEXT "Remember me"])])
+
+val quantity : default_flow =
+  INPUT (inputType Number % min (Input.integer 1) % max (Input.integer 10) % step "1")
+val uploads : default_flow = INPUT (inputType File % accept "image/*" % multiple)
+val send : default_flow = IMAGE_INPUT (src "send.svg" % alt "Send")
+#+end_src
+
+A [[https://html.spec.whatwg.org/multipage/forms.html#the-label-element][label]] cannot contain another label, even through a ~SPAN~ or a fragment. The library does not count labelable controls or compare ~labelFor~ with contained control IDs; the browser resolves labels. Template contents belong to a separate tree.
+
+A label without a contained control can refer to an external control. The library does no document-wide ID lookup and preserves IDs, including embedded spaces, verbatim.
+
+~INPUT~ defaults to ~Text~. The compiler checks which [[https://html.spec.whatwg.org/multipage/input.html#the-input-element][attributes apply to each input type]] regardless of setter order. Both ~INPUT (checked % inputType Radio)~ and ~INPUT (inputType Radio % checked)~ work. ~INPUT checked~ fails because the default type is a text field. The separate ~IMAGE_INPUT~ constructor supplies =type="image"= and requires both ~src~ and ~alt~. Use ~inputName~ for the name of an image button and ~name~ for other inputs.
+
+For simplicity, the library applies one placement rule to all ~INPUT~ nodes. It excludes even ~INPUT (inputType Hidden)~ from buttons and links. This is stricter than the [[https://html.spec.whatwg.org/multipage/dom.html#interactive-content][HTML definition of interactive content]]. Put hidden fields directly in the form alongside the button.
+
+In the table below, text fields include ~Text~, ~Search~, ~Tel~, ~Url~, ~Email~, and ~Password~. Date and time fields include ~Date~, ~Month~, ~Week~, ~Time~, and ~DateTimeLocal~.
+
+| Setter                                           | Accepted by ~INPUT~                                       |
+|--------------------------------------------------+-----------------------------------------------------------|
+| ~pattern~, ~inputSize~, ~minLength~, ~maxLength~ | Text fields                                               |
+| ~placeholder~                                    | Text fields and ~Number~                                  |
+| ~readOnly~                                       | Text fields, date and time fields, and ~Number~           |
+| ~required~                                       | All ~readOnly~ types plus ~Checkbox~, ~Radio~, and ~File~ |
+| ~autocomplete~                                   | All ~readOnly~ types plus ~Hidden~, ~Range~, and ~Color~  |
+| ~listId~                                         | All ~autocomplete~ types except ~Hidden~ and ~Password~   |
+| ~min~, ~max~, ~step~                             | Date and time fields, ~Number~, and ~Range~               |
+| ~checked~                                        | ~Checkbox~ and ~Radio~                                    |
+| ~switch~                                         | ~Checkbox~                                                |
+| ~multiple~                                       | ~Email~ and ~File~                                        |
+| ~accept~                                         | ~File~                                                    |
+| ~alpha~, ~colorSpace~                            | ~Color~                                                   |
+
+~SELECT~ also accepts ~multiple~. The parser preserves recognized attributes in existing HTML even when they do not apply to the input type. For example, it can read ~<input type=text checked>~.
+
+** Typed input values
+
+~inputType~ selects which values the compiler accepts for ~inputValue~, ~min~, and ~max~. The functions in ~HTMLAttrs.Input~ supply the format. The order of attributes does not affect the check. For example, the following control has two date bounds and a default date.
+
+#+begin_src sml
+val february = Calendar.Date.fromYearMonth {year=2024, month=Calendar.Month.Feb}
+val {min=firstDay, max=lastDay} = Calendar.Date.bounds february
+val birthday : default_flow =
+  INPUT (min (Input.date firstDay) % inputType Date %
+         max (Input.date lastDay) % inputValue (Input.date lastDay))
+
+val query : default_flow = INPUT (name "query" % inputValue (Input.text "Standard ML"))
+val scale : default_flow =
+  INPUT (inputType Range % min (Input.integer ~1) % max (Input.integer 1) %
+         inputValue (Input.number 0.5) % step "0.1")
+#+end_src
+
+Calendar computes the last day of February as 2024-02-29. The compiler rejects ~Input.date february~ because a month has no day. It also rejects ~min (Input.month february)~ in the date input because the bound and the control have different formats.
+
+| Input type                                           | Accepted by ~inputValue~                   | ~min~ and ~max~ |
+|------------------------------------------------------+--------------------------------------------+-----------------|
+| ~Number~, ~Range~                                    | ~Input.integer~ or ~Input.number~          | Same formats    |
+| ~Date~, ~Month~, ~Week~                              | ~Input.date~, ~Input.month~, ~Input.week~  | Matching format |
+| ~Time~, ~DateTimeLocal~                              | ~Input.time~, ~Input.dateTimeLocal~        | Matching format |
+| ~Color~                                              | ~Input.rgb~ or ~Input.cssColor~            | Neither         |
+| ~File~                                               | None                                       | Neither         |
+| Other ~INPUT~ types, including the default ~Text~     | ~Input.text~                               | Neither         |
+
+~BUTTON~ takes ~inputValue (Input.text "...")~. ~METER~ accepts numeric ~min~ and ~max~, and ~PROGRESS~ accepts numeric ~max~. Their separate ~value~ setter and the ~step~ setter still take strings.
+
+When migrating existing code, wrap each argument of ~inputValue~, ~min~, or ~max~ with the matching ~Input~ function. The input keywords such as ~Date~ and ~Number~ are now typed constants. Use them to build attributes. To inspect a parsed input, read its ~"type"~ attribute with ~HTMLAttrs.toList~.
+
+SML's value restriction applies to partially built attributes. To reuse a date, bind the Calendar value and call ~Input.date~ at each use, as shown for ~lastDay~ above.
+
+** Dates, colors, and radio groups
+
+| Function              | Argument type               | Example output      |
+|-----------------------+-----------------------------+---------------------|
+| ~Input.date~          | ~Calendar.Date.t~           | ~2024-02-29~        |
+| ~Input.month~         | ~Calendar.Date.yearMonth~   | ~2024-02~           |
+| ~Input.week~          | ~Calendar.Date.t~           | ~2024-W09~          |
+| ~Input.time~          | ~Calendar.TimeOfDay.t~      | ~12:30~             |
+| ~Input.dateTimeLocal~ | ~Calendar.Time.localTime~   | ~2024-02-29T12:30~  |
+
+~Input.week~ uses the ISO week containing the supplied day. For example, 2021-01-01 belongs to 2020-W53. Local times have no time zone. Seconds are omitted when zero.
+
+#+begin_src sml
+val lunch = Calendar.TimeOfDay.time {hour=12, minute=30, second=0}
+val appointment : default_flow =
+  INPUT (inputType DateTimeLocal % inputValue (Input.dateTimeLocal {date=lastDay, time=lunch}))
+val billingMonth : default_flow = INPUT (inputType Month % inputValue (Input.month february))
+val billingWeek : default_flow = INPUT (inputType Week % inputValue (Input.week lastDay))
+val startTime : default_flow = INPUT (inputType Time % min (Input.time lunch))
+
+val orange : default_flow = INPUT (inputType Color % inputValue (Input.rgb (0wxFF, 0wx80, 0w0)))
+val accent : default_flow =
+  INPUT (inputType Color % alpha % colorSpace DisplayP3 %
+         inputValue (Input.cssColor "color(display-p3 1 0.2 0 / 0.8)"))
+
+val delivery : default_flow =
+  FORM (id "order",
+    [LABEL (noAttrs, [INPUT (inputType Radio % name "delivery" % inputValue (Input.text "mail") % checked),
+                      TEXT " Mail"]),
+     LABEL (noAttrs, [INPUT (inputType Radio % name "delivery" % inputValue (Input.text "pickup")),
+                      TEXT " Pick up"])])
+#+end_src
+
+Calendar validates the fields when a value is created. For example, ~Calendar.Date.fromString "2025-02-29"~ returns ~NONE~. The input functions raise ~HTML.InvalidHTML~ for a [[https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#valid-date-string][nonpositive year]] or a [[https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#valid-time-string][leap second]]. These controls can generate years 0001 through 9999 and times to whole seconds.
+
+~HTMLParser~ preserves the original attribute values without converting them to Calendar values. Dates such as ~10000-01-01~, times with fractional seconds, and values a browser ignores survive parsing and printing. ~Input.cssColor~ also preserves the supplied CSS string.
+
+~Input.rgb~ formats three ~Word8.word~ channels as a [[https://www.w3.org/TR/css-color-4/#hex-notation][six-digit RGB color]]. The compiler rejects an out-of-range literal such as ~0w256~. When reading integers from elsewhere, check the range before calling ~Word8.fromInt~, which wraps larger values.
+
+The browser groups [[https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio)][radio buttons]] by tree, form owner, and name. Each ~INPUT~ prints independently, including a single radio or multiple ~checked~ attributes on different controls. The printer preserves each default.
+
+** Fieldsets and selects
+
+~FIELDSET~ takes attributes, an optional ~LEGEND~, and a list of flow nodes. ~SELECT~ and ~OPTGROUP~ take lists of ~optgroup_or_option~ nodes. SML/NJ’s HTML4 library used attribute and content pairs inside a group. Named ~OPTION~ nodes let a group mix options and wrappers in source order. Use ~SELECT_DIV~ for a wrapper around options and ~SELECT_NOSCRIPT~ for fallback choices. Use ~OPTGROUP~ with a ~label~ or ~OPTGROUP_WITH_LEGEND~ with a leading ~LEGEND~.
+
+#+begin_src sml
+val sizePicker : default_flow =
+  FORM (action "/save" % method Post,
+    [FIELDSET (noAttrs, SOME (LEGEND (noAttrs, [TEXT "Size"])),
+       [SELECT (name "size", map (fn text => OPTION (noAttrs, [TEXT text])) ["S", "M", "L"]),
+        TEXTAREA (name "notes" % rows 3 % cols 30, "Notes <here>"),
+        BUTTON (buttonType Submit, [TEXT "Save"])])])
+
+val languagePicker : default_flow =
+  SELECT_WITH_BUTTON (name "language",
+    SELECT_BUTTON (noAttrs, [SPAN (class "current", [SELECTEDCONTENT noAttrs]), TEXT " v"]),
+    [OPTGROUP_WITH_LEGEND (noAttrs, LEGEND (noAttrs, [STRONG (noAttrs, [TEXT "ML"])]),
+       [OPTION (value "sml" % selected, [TEXT "Standard ML"]),
+        OPTION (value "ocaml", [EM (noAttrs, [TEXT "OCaml"])])]),
+     OPTGROUP (label "Other", [OPTION (value "scheme", [TEXT "Scheme"])])])
+
+val offlinePicker : default_flow =
+  SELECT (name "language" % required,
+    [OPTION (value "", [TEXT "Choose a language"]),
+     SELECT_NOSCRIPT (noAttrs, [OPTION (value "sml", [TEXT "Standard ML"])])])
+
+val usage : default_flow =
+  DETAILS (isOpen, SUMMARY (noAttrs, [TEXT "Usage"]),
+    [METER (min (Input.integer 0) % max (Input.integer 100) % value "60", [TEXT "60%"]),
+     PROGRESS (value "2" % max (Input.integer 3), [TEXT "2/3"])])
+#+end_src
+
+Use ~SELECT~ for an ordinary [[https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element][select]]. In ~SELECT_WITH_BUTTON~, a single ~SELECT_BUTTON~ precedes the list of choices. Its separate argument makes a second or misplaced button a type error. A multiple select needs an explicit ~selectSize 1~ for this form. For a required single-choice drop-down, put an option with ~value ""~ first to display a prompt. The library preserves the option list and all supplied ~selected~ attributes.
+
+An [[https://html.spec.whatwg.org/multipage/form-elements.html#the-option-element][option]] can contain noninteractive phrasing content and ~DIV~ wrappers. The compiler excludes interactive controls and links. ~SELECT_NOSCRIPT~ accepts the same option list type as ~SELECT_DIV~. For example, putting ~SELECT_NOSCRIPT (noAttrs, [])~ inside ~DATALIST~ is a type error.
+
+Use ~SELECT_SCRIPT~ and ~SELECT_TEMPLATE~ alongside ~OPTION~ in a select, option group, or data list. Close an option explicitly to place the next script beside it. With the end tag omitted, the script belongs to that option.
+
+A ~DATALIST~ takes a list of options and script-supporting elements. ~DATALIST_WITH_CONTENT~ accepts phrasing content. Use ~listId~ to refer to a data list from an ~INPUT~. The printer escapes ~TEXTAREA~ text and preserves its initial newline just as it does for ~PRE~. An indeterminate progress bar is ~PROGRESS (noAttrs, [])~.
+
+A [[https://html.spec.whatwg.org/multipage/interactive-elements.html#the-summary-element][summary]] accepts phrasing content interleaved with headings. For example, ~SUMMARY (noAttrs, [TEXT "Part 1", H2 (noAttrs, [TEXT "Usage"])])~ is valid. A paragraph in that list is a type error.
+
+* Media and components
+
+Use ~VIDEO (src "clip.webm", [], [])~ or ~AUDIO~ for a single URL. The lists hold tracks and fallback content. For [[https://html.spec.whatwg.org/multipage/media.html#the-video-element][child sources]], use ~VIDEO_WITH_SOURCES~ or ~AUDIO_WITH_SOURCES~. These constructors exclude ~src~ on the parent and take a list of ~MEDIA_SOURCE~ nodes before the tracks. Each ~MEDIA_SOURCE~ takes ~src~. A picture uses ~SOURCE~ with ~srcset~. For a subtitle track, include ~srcLang~ to specify the language.
+
+#+begin_src sml
+val clip : default_flow =
+  VIDEO_WITH_SOURCES (controls % width 640,
+    [MEDIA_SOURCE (src "clip.webm" % mimeType "video/webm")],
+    [TRACK (src "clip.vtt" % kind Subtitles % srcLang "en")],
+    [A (href "clip.webm", [TEXT "Download"])])
+
+val component : default_flow =
+  DIV (noAttrs,
+    [TEMPLATE (shadowRootMode OpenShadow, FLOW [SLOT (name "caption", [])]),
+     P (slot "caption", [TEXT "A short clip"])])
+#+end_src
+
+~Head_BASE~ follows the HTML4 head constructor name. Use ~Head_TEMPLATE~ in the head and ~TEMPLATE~ in the body. ~IFRAME~ takes attributes only, with ~src~ or ~srcdoc~ for the embedded document. ~OBJECT~ requires ~data~ for its resource URL. ~OBJECT~ and ~CANVAS~ inherit the surrounding content category for their fallback children.
+
+** Template contents
+
+A [[https://html.spec.whatwg.org/multipage/scripting.html#the-template-element][template]] starts a separate tree. Use ~FLOW~ for ordinary content, ~ITEMS~ for list items, or ~OPTIONS~ for options. Table fragments use ~ROWS~, ~CELLS~, ~TABLE_PARTS~, or ~TABLE_PARTS_WITH_SCRIPTS~. The last two have the same contents as the corresponding table constructors. The fragment constructors add no wrapper tags.
+
+#+begin_src sml
+val itemTemplate : default_flow = TEMPLATE (noAttrs, ITEMS [LI (noAttrs, [TEXT "A"])])
+val optionTemplate : default_flow = TEMPLATE (noAttrs, OPTIONS [OPTION (noAttrs, [TEXT "A"])])
+val rowTemplate : default_flow =
+  TEMPLATE (id "row", ROWS [TR (noAttrs, [TD (noAttrs, [TEXT "Name"]), TD (noAttrs, [])])])
+val rowHtml = HTMLPrint.render rowTemplate
+#+end_src
+
+#+begin_src html
+<template id="row"><tr><td>Name</td><td></td></tr></template>
+#+end_src
+
+Choose a fragment by the element that will receive the children. The parser infers the context from the child tags. For example, a single ~option~ reads back as ~OPTIONS~, even if the author used ~SELECT_PARTS~. Empty fragments read back as ~FLOW []~.
+
+| Destination | Fragment and children |
+|-------------+-----------------------|
+| Head | ~HEAD_PARTS~ takes the same metadata nodes as ~HEAD~. |
+| Shadow tree | ~MIXED_PARTS~ preserves ~PART_METADATA~ and ~PART_FLOW~ in order. |
+| Description list | ~DESCRIPTION_PARTS~ takes ~TERM~, ~DESCRIPTION~ and ~DESCRIPTION_SUPPORT~. A fragment may provide just the terms or just the descriptions. |
+| Select | ~SELECT_PARTS~ includes option groups, separators, and wrappers. |
+| Ruby | ~RUBY_PARTS~ accepts base text, ~RT~ and ~RP~. |
+| Picture | ~PICTURE_SOURCES~ takes ~SOURCE~ and script-supporting children. |
+| Audio or video | ~MEDIA_PARTS~ takes a list of media sources followed by a list of tracks. |
+| Details, fieldset, figure | ~SUMMARY_PART~, ~LEGEND_PART~, and ~FIGCAPTION_PART~ each supply one child. |
+
+#+begin_src sml
+val definitionTemplate : default_flow =
+  TEMPLATE (noAttrs, DESCRIPTION_PARTS
+    [TERM (DT (noAttrs, [TEXT "ML"])), DESCRIPTION (DD (noAttrs, [TEXT "Meta Language"]))])
+
+val shadowComponent : default_flow =
+  TEMPLATE (shadowRootMode OpenShadow % shadowRootClonable, MIXED_PARTS
+    [PART_METADATA (STYLE (noAttrs, "strong { color: navy }")),
+     PART_FLOW (SLOT (name "title", []))])
+#+end_src
+
+The HTML standard permits arbitrary template contents. The library models the fragments above. For example, it rejects mixing a loose list item and a table cell in one fragment. A template inside a link or a form starts a fresh content context.
+
+Inside a row group such as ~TBODY~, use ~ROW_TEMPLATE~ or ~ROW_SCRIPT~ between rows. Inside a ~TR~, use ~CELL_TEMPLATE~ or ~CELL_SCRIPT~ between cells. Close the previous row or cell explicitly when the script or template should be its sibling.
+
+* Text-level elements
+
+Use ~EM~ for [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-em-element][stress emphasis]] and ~STRONG~ for [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-strong-element][importance]]. Both take phrasing children. ~BR~ and ~WBR~ take only attributes.
+
+#+begin_src sml
+val warning : default_flow =
+  P (noAttrs, [STRONG (noAttrs, [TEXT "Warning"]), BR noAttrs,
+               TEXT "Save ", EM (noAttrs, [TEXT "all ", CODE (noAttrs, [TEXT ".sml"])]),
+               TEXT " files."])
+val warningHtml = HTMLPrint.render warning
+#+end_src
+
+#+begin_src html
+<p><strong>Warning</strong><br>Save <em>all <code>.sml</code></em> files.</p>
+#+end_src
+
+~Q~ accepts a ~cite~ URL. Use ~CITE~ for the title of a work. ~DATA~ requires a ~value~ attribute. Use ~TIME~ for a plain string or ~TIME_WITH_CONTENT~ with ~datetime~ for a date containing markup. The parser selects ~TIME~ when the content is entirely text.
+
+#+begin_src sml
+val price : default_phrasing = DATA (value "12.50", [TEXT "$12.50"])
+val atNoon : default_phrasing = TIME_WITH_CONTENT (datetime "12:00", [EM (noAttrs, [TEXT "noon"])])
+val correction : default_flow =
+  P (noAttrs, [DEL (cite "/changes", [TEXT "Yesterday"]),
+               TEXT " ", INS (datetime "2026-12-24", [TEXT "Today"])])
+#+end_src
+
+The [[https://html.spec.whatwg.org/multipage/edits.html][edit elements]] ~INS~ and ~DEL~ inherit the content category, interaction policy, and form context. They can wrap a paragraph in a ~DIV~ or a word in a ~P~. Use ~dir Ltr~, ~dir Rtl~, or ~dir AutoDirection~ to set text direction. ~BDO~ requires ~dir~.
+
+** Ruby annotations
+
+Place the base and its readings directly inside [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-ruby-element][RUBY]]. ~RT~ takes phrasing content. ~RP~ takes fallback text, typically a parenthesis.
+
+#+begin_src sml
+val reading : default_flow =
+  RUBY (lang "en", [TEXT "lead", RP (noAttrs, "("),
+                    RT (noAttrs, [TEXT "led"]), RP (noAttrs, ")")])
+#+end_src
+
+The compiler gives the children of ~RUBY~ a distinct ~ruby_content~ category. The parser accepts omitted ~</rt>~ and ~</rp>~ before another reading or fallback and at the end of the ruby element. The printer writes explicit end tags.
+
+* List items
+
+Use ~LI~ for every item in ~UL~, ~OL~, and ~MENU~. In an [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-li-element][ordered list]], ~start~ sets the first ordinal and ~itemValue~ sets the ordinal of one item. Both take SML integers. For example, =itemValue ~3= writes the HTML attribute ~value="-3"~.
+
+#+begin_src sml
+val steps : default_flow =
+  OL (start 3,
+    [LI (noAttrs, [TEXT "Read"]),
+     LI (itemValue 7, [TEXT "Write"]),
+     LI (noAttrs, [TEXT "Review"])])
+#+end_src
+
+The three items are numbered 3, 7, and 8. The type of ~itemValue~ restricts the item to ~OL~. The compiler rejects ~UL (noAttrs, [LI (itemValue 7, [])])~. The parser also rejects a =value= attribute on a child of =ul= or =menu=.
+
+If you annotate an item explicitly, use ~ordered_list_item~ for ~OL~ and ~list_item~ for ~UL~ or ~MENU~. To reuse an unnumbered item in both kinds of lists, write ~fun entry text = LI (noAttrs, [TEXT text])~. The surrounding list determines the type at each call.
+
+Use ~LIST_SCRIPT~ or ~LIST_TEMPLATE~ before the first item or after an explicit ~</li>~. Without that end tag, a following script or template remains inside the item.
+
+* Description lists
+
+Each group in a [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element][description list]] contains one or more terms followed by one or more descriptions. Use ~descriptionPair~ for one term with one description. For several terms or descriptions, write each field as ~(first, rest)~. The required first element lets the compiler reject an empty field. An entire list can still be empty.
+
+#+begin_src sml
+val glossary : default_flow =
+  DL (noAttrs,
+    [{terms=(DT (noAttrs, [TEXT "HTML"]), [DT (noAttrs, [TEXT "HyperText Markup Language"])]),
+      descriptions=(DD (noAttrs, [TEXT "A markup language."]), [])},
+     descriptionPair (DT (noAttrs, [CODE (noAttrs, [TEXT "map"])]),
+                      DD (noAttrs, [P (noAttrs, [TEXT "Apply a function to each item."])]))])
+#+end_src
+
+~DT~ takes phrasing content and ~DD~ takes flow content. Use ~DT_FLOW~ for a term containing a paragraph or list. Both term constructors print =dt=. The parser picks ~DT~ for phrasing alone and ~DT_FLOW~ when a block requires it.
+
+Use ~DL_WITH_DIVS~ to wrap each group in a [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-div-element][div]]. Each pair contains the wrapper attributes and exactly one group. Separate constructors keep wrapped and bare groups from mixing in a single list.
+
+#+begin_src sml
+val questions : default_flow =
+  DL_WITH_DIVS (class "faq",
+    [(id "language",
+      descriptionPair (DT_FLOW (noAttrs, [P (noAttrs, [TEXT "Which language?"])]),
+                       DD (noAttrs, [TEXT "Standard ML"])))])
+#+end_src
+
+The parser groups consecutive terms and descriptions even when their end tags are omitted. It preserves the attributes of each wrapper.
+
+Use ~DL_WITH_SCRIPTS~ for scripts and templates between terms and descriptions. As in ~TABLE_WITH_SCRIPTS~, the second argument holds leading siblings. Under ~BARE_GROUPS~, each term or description is paired with the scripts and templates that follow it. Under ~WRAPPED_GROUPS~, each entry contains the wrapper attributes, its leading scripts and templates, one group, and the scripts and templates after the wrapper.
+
+#+begin_src sml
+val definitions : default_flow =
+  DL_WITH_SCRIPTS (noAttrs, [], BARE_GROUPS
+    [{terms=((DT (noAttrs, [TEXT "A"]), [SUPPORT_SCRIPT (INLINE_SCRIPT (noAttrs, ""))]), []),
+      descriptions=((DD (noAttrs, [TEXT "B"]), []), [])}])
+#+end_src
+
+* Code and preformatted text
+
+Use [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element][CODE]] for a program fragment. Wrap it in [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-pre-element][PRE]] when indentation and line breaks matter. Both accept phrasing content, including spans for syntax highlighting. Only ~CODE~ can go inside a paragraph.
+
+#+begin_src sml
+val sentence : default_flow = P (noAttrs, [TEXT "Use ", CODE (noAttrs, [TEXT "List.map"]), TEXT "."])
+val example : default_flow =
+  PRE (noAttrs, [CODE (class "language-sml", [TEXT "fun smaller x =\n  x < 3\n"])])
+val exampleHtml = HTMLPrint.render example
+#+end_src
+
+Wrap each plain string in a ~TEXT~ node. The printer escapes characters such as ~<~ and ~&~. HTML ignores one newline immediately after the opening ~<pre>~ tag. The printer adds an extra newline when needed to preserve an initial blank line. A newline after ~<code>~ is part of the code.
+
+* MathML
+
+~HTML.MATH~ embeds [[file:mathml.sml][MathML expressions]] in HTML flow or phrasing content. Both build files export ~MathML~ and its ~MATHML~ signature. The ~MathML.expression~ alias uses the default HTML context. Leave reusable formulas unannotated so the compiler can infer the surrounding restrictions, as it does for HTML children.
+
+#+begin_src sml
+open MathML
+
+val inlineFormula : default_flow =
+  P (noAttrs, [TEXT "Consider ", MATH (noAttrs, [MI "x", MO "+", MN "1"]), TEXT "."])
+
+val fraction = MFRAC (MN "1", MROW [MSUP (MI "x", MN "2"), MO "+", MN "1"])
+val displayFormula : default_flow =
+  MATH (display Block % id "reciprocal" % altText "1 divided by x squared plus one",
+        [fraction])
+val formulaHtml = HTMLPrint.render inlineFormula
+#+end_src
+
+#+begin_src html
+<p>Consider <math><mi>x</mi><mo>+</mo><mn>1</mn></math>.</p>
+#+end_src
+
+The root uses ~HTMLAttrs~. Choose ~display Inline~ (the default when omitted) or ~display Block~. Use ~displayStyle true~ for display-style layout and ~mathNamespace~ to write an explicit MathML namespace declaration. HTML permits a formula inside a paragraph in either display mode.
+
+~MI~, ~MN~, ~MO~, ~MS~ and ~MTEXT~ take strings. The printer escapes token text and attribute values. ~MROW~ groups several expressions into a single operand. Fixed-arity constructors use tuples, so ~MFRAC~ needs a numerator and a denominator, ~MROOT~ needs a radicand and an index, and ~MSUBSUP~ needs a base, a subscript and a superscript.
+
+#+begin_src sml
+val radical = MROOT (MI "x", MN "3")
+val matrix = MTABLE [
+  MTR ([], [MTD ([], [MN "1"]), MTD ([], [MN "0"])]),
+  MTR ([], [MTD ([], [MN "0"]), MTD ([], [MN "1"])])]
+val tensor = MMULTISCRIPTS (MI "T", [(MI "i", MI "j")],
+               SOME (MPRESCRIPTS ([], [(MI "k", MROW [])])))
+val annotated : MathML.expression = SEMANTICS (radical, [ANNOTATION ([Attr.encoding "application/x-tex"],
+                                                "\\sqrt[3]{x}")])
+val examples : default_flow =
+  MATH (display Block, [annotated, MSPACE [Attr.width "1em"], matrix])
+#+end_src
+
+Rows, cells, prescripts and annotations have separate types. ~MMULTISCRIPTS~ pairs each subscript with its superscript. An empty ~MROW []~ occupies a missing position. ~SEMANTICS~ takes one expression followed by annotations.
+
+Use ~MathML.Attr~ inside a formula. ~WITH_ATTRS~ attaches attributes directly to an expression without emitting an extra element. The parser and printer check which names apply to each element. Repeated attributes are preserved. ~Attr.toList~ exposes the name-value pairs for inspection.
+
+#+begin_src sml
+val upright : MathML.expression = WITH_ATTRS ([Attr.mathVariant "normal"], MI "e")
+val symbol : MathML.expression = WITH_ATTRS ([Attr.stretchy false], MO "(")
+val parsedFraction =
+  case HTMLParser.fromString "<math><mfrac><mn>1</mn><mi>x</mi></mfrac></math>" of
+    SOME (HTML (_, _, BODY (_, [MATH (_, [MFRAC (MN "1", MI denominator)])]))) =>
+      SOME denominator
+  | _ => NONE
+#+end_src
+
+The parser accepts self-closing MathML tags, ignores indentation between expressions, and preserves whitespace in token text. The printer writes explicit closing tags. Typed conversion returns ~NONE~ for unsupported elements, attributes, or operand counts.
+
+** HTML inside formulas
+
+For [[https://html.spec.whatwg.org/multipage/parsing.html#mathml-text-integration-point][MathML text integration points]], use ~MI_WITH_CONTENT~, ~MN_WITH_CONTENT~, ~MO_WITH_CONTENT~, ~MS_WITH_CONTENT~, or ~MTEXT_WITH_CONTENT~ with HTML phrasing nodes. The parser chooses the string constructor when all children are text.
+
+#+begin_src sml
+val speed : default_flow =
+  MATH (mathColor "navy" % scriptLevel "0",
+    [SEMANTICS
+       (MROW [MN "5", MTEXT_WITH_CONTENT [TEXT " ", EM (noAttrs, [TEXT "km/h"])]],
+        [ANNOTATION_HTML ([], [P (noAttrs, [TEXT "Five kilometres per hour."])])])])
+#+end_src
+
+~ANNOTATION_HTML~ takes HTML flow content. It supplies ~encoding="text/html"~ by default and also accepts ~Attr.encoding "application/xhtml+xml"~. Use ~ANNOTATION~ for plain text, ~ANNOTATION_XML~ for MathML expressions, and ~NESTED_MATH~ for a nested ~math~ root. Arbitrary XML vocabularies and TeX conversion are outside this subset.
+
+The HTML nodes in a formula inherit the enclosing link, form, label, and descendant restrictions. For example, a link inside ~MTEXT_WITH_CONTENT~ prevents the entire formula from being used inside a second link. A plain token such as ~MI "x"~ still fits both contexts.
+
+Root attributes include ~mathColor~, ~mathSize~, ~mathBackground~, ~scriptLevel~, ~intent~ and ~arg~. Inside a formula, ~MathML.Attr~ also provides ~role~, ~aria~, ~data~, ~nonce~, ~autofocus~, and ~tabIndex~. For example, ~Attr.aria "label" "speed"~ produces ~aria-label="speed"~.
+
+* SVG
+
+The [[file:svg.sml][SVG module]] describes a drawing with ordinary SML datatypes. ~HTML.SVG~ embeds it in flow or phrasing content, including links and buttons. Use ~SVG.Attr~ for the root and all its children. An empty list means no SVG attributes. The same attribute can hold a number, a percentage or a length with a unit, so write ~V.width "24"~, ~V.width "100%"~ or ~V.width "2em"~.
+
+#+begin_src sml
+structure V = SVG.Attr
+
+val searchIcon : default_flow =
+  BUTTON (buttonType Button % ariaLabel "Search",
+    [HTML.SVG ([V.viewBox "0 0 24 24", V.width "1em", V.height "1em",
+                V.fill "none", V.stroke "currentColor", V.strokeWidth "2", V.ariaHidden true],
+      [SVG.CIRCLE [V.cx "10", V.cy "10", V.r "6"],
+       SVG.PATH [V.d "M14 14l6 6"]])])
+val searchHtml = HTMLPrint.render searchIcon
+#+end_src
+
+~SVG.G~, ~SVG.DEFS~ and ~SVG.SYMBOL~ accept lists of SVG elements. Use ~SVG.NESTED_SVG~ for another viewport. Text runs, gradient stops and filter primitives have separate types. For example, a circle cannot be used as a gradient stop. ~SVG.STRING~ holds character data inside ~SVG.TEXT~, while ~HTML.TEXT~ belongs to HTML.
+
+#+begin_src sml
+val chart : default_flow =
+  HTML.SVG ([V.viewBox "0 0 200 48", V.role "img"],
+    [SVG.TITLE ([], "Progress"),
+     SVG.DEFS ([], [
+       SVG.LINEAR_GRADIENT ([V.id "paint"],
+         [SVG.STOP [V.offset "0%", V.stopColor "#2563eb"],
+          SVG.STOP [V.offset "100%", V.stopColor "#0f766e"]])]),
+     SVG.RECT [V.width "150", V.height "24", V.rx "4", V.fill "url(#paint)"],
+     SVG.TEXT ([V.x "0", V.y "42"], [SVG.STRING "Completed ",
+               SVG.TSPAN ([V.fontWeight "bold"], [SVG.STRING "75%"])])])
+#+end_src
+
+The parser accepts self-closing SVG elements, reads CDATA as literal text, preserves whitespace in text runs, and restores case-sensitive names such as ~viewBox~, ~linearGradient~ and ~stdDeviation~. The printer escapes character data and attribute values and writes explicit end tags. ~HTML.attributes~ returns the root attributes. Inspect a child's attributes with ~SVG.Attr.toList~.
+
+#+begin_src sml
+val circleAttrs =
+  case HTMLParser.fromString "<svg viewBox='0 0 10 10'><circle r='4'/></svg>" of
+    SOME (HTML (_, _, BODY (_, [HTML.SVG (_, [SVG.CIRCLE a])]))) => SOME (V.toList a)
+  | _ => NONE
+#+end_src
+
+The compiler separates drawings, text runs, gradient children, paths and filter primitives. The parser and printer check the children of specific elements and the placement of attributes. Repeated attributes are preserved in source order. Path commands, lengths, paint values, CSS and URLs remain strings.
+
+[[https://www.w3.org/TR/SVG2/struct.html#SwitchElement][~SVG.SWITCH~]] accepts graphical alternatives such as a group, an image, a nested SVG or a link. Put a title for a group inside that group. [[https://www.w3.org/TR/css-masking-1/#ClipPathElement][~SVG.CLIP_PATH~]] accepts shapes, text, =use=, descriptions, animations and scripts. Place shapes directly inside a clipping path. Wrapping them in a group there is invalid. ~SVG.MASK~ supports groups.
+
+Use ~V.tabIndex "0"~ for keyboard focus, ~V.pointerEvents "all"~ for hit testing and ~V.aria "live" "polite"~ for ARIA attributes. ~V.whiteSpace "pre"~ writes the SVG presentation attribute. In a Chromium rendering test, the browser collapsed spaces with that attribute. Use ~V.style "white-space: pre"~ to preserve repeated spaces there.
+
+** Links and embedded HTML
+
+Use ~SVG.A~ around graphics and ~SVG.TEXT_A~ around a text run. Both take ~SVG.link~ so the compiler can enforce the same restriction as for ~HTML.A~. Neither link fits inside a button or another link, even through an intervening group. ~SVG.linkAttrs~ recovers the original attribute list when matching a link.
+
+~SVG.FOREIGN_OBJECT~ takes ordinary HTML flow children. A paragraph inside it may contain another SVG. A link, form or label outside the drawing still constrains those children. The parser recognizes the optional XHTML namespace declaration and inline styles on existing HTML elements.
+
+Keep ~SVG.TITLE ([], "Map")~ and ~SVG.DESC ([], "A short description")~ for plain text. Use ~TITLE_WITH_CONTENT~ for [[https://html.spec.whatwg.org/multipage/embedded-content-other.html#svg-2][HTML phrasing content]] and ~DESC_WITH_CONTENT~ for HTML flow. These [[https://html.spec.whatwg.org/multipage/parsing.html#html-integration-point][integration points]] also work inside gradients, filters and animations. The parser chooses the string constructor for text alone.
+
+#+begin_src sml
+val mapLabels : SVG.element list =
+  [SVG.TITLE_WITH_CONTENT ([], [HTML.TEXT "Route to ", EM (noAttrs, [HTML.TEXT "Kyoto"])]),
+   SVG.DESC_WITH_CONTENT ([], [P (noAttrs, [HTML.TEXT "The line follows the river."])])]
+#+end_src
+
+~SVG.METADATA_WITH_CONTENT~ takes a list of ~SVG.METADATA_TEXT~ and ~SVG.METADATA_ELEMENT (name, attributes, children)~ items. Use it for structured data such as an RDF record. The printer escapes text and attribute values. HTML parsing folds names such as =rdf:RDF= to lowercase and does not resolve XML namespace prefixes. Inside this data vocabulary, =title=, =desc= and =foreignObject= accept text only. Use the typed SVG constructors outside metadata for embedded HTML.
+
+#+begin_src sml
+val linkedChart : default_flow =
+  HTML.SVG ([V.viewBox "0 0 240 80"],
+    [SVG.A (SVG.link [V.href "#data"],
+       [SVG.RECT [V.width "150", V.height "20", V.fill "teal"]]),
+     SVG.TEXT ([V.x "160", V.y "16"],
+       [SVG.TEXT_A (SVG.link [V.href "#data"], [SVG.STRING "Data"])]),
+     SVG.FOREIGN_OBJECT ([V.y "24", V.width "240", V.height "56"],
+       [P (class "caption", [STRONG (noAttrs, [TEXT "75%"]), TEXT " complete"])])])
+#+end_src
+
+~SVG.element~ and ~SVG.text~ describe the ordinary context where links are allowed. Let SML infer the type of children reused in other contexts. For a reusable drawing with attribute setters, a function such as ~fun dot () = SVG.CIRCLE [V.r "4"]~ avoids the value restriction.
+
+** Animation and scripts
+
+Use ~SVG.WITH_CHILDREN~ to add children to a shape, image, =use= or =view=. Shapes can contain paint servers, markers, masks and clipping paths. An image or =use= can contain a mask or clipping path. The same constructor adds descriptions and scripts to animation elements. A separate animation can target a drawing by ~V.href~. ~SVG.ANIMATE_MOTION~ accepts at most one ~SVG.MPATH~. Pass ~NONE~ when the motion uses ~V.path~ or animation values.
+
+#+begin_src sml
+val movingDot : default_flow =
+  HTML.SVG ([V.viewBox "0 0 120 30"],
+    [SVG.PATH [V.id "route", V.d "M10 15H110", V.stroke "gray"],
+     SVG.WITH_CHILDREN (SVG.CIRCLE [V.r "4"],
+       [SVG.TITLE ([], "Moving dot"),
+        SVG.ANIMATE [V.attributeName "r", V.from "4", V.to "8", V.dur "2s"],
+        SVG.ANIMATE_MOTION ([V.dur "2s", V.fill "freeze"],
+                            SOME (SVG.MPATH [V.href "#route"]))])])
+#+end_src
+
+~SVG.ANIMATE_TRANSFORM~ uses ~V.kind~ for the transform type. ~SVG.SET~ assigns a value at a given time. ~V.endTime~ writes the =end= attribute. Timing, path data and interpolation values remain strings.
+
+~SVG.SCRIPT ([], code)~ holds character data. The printer escapes markup characters and the parser decodes them, including literal code from CDATA sections. For an external SVG script use ~SVG.SCRIPT ([V.href "plot.js"], "")~. Browsers can execute SVG scripts. Only embed trusted code.
+
+Use ~SVG.ANIMATE_MOTION_WITH_PATH (attrs, prefix, path, suffix)~ to preserve descriptions on either side of an =mpath=. ~SVG.MPATH_WITH_CHILDREN~ holds descriptions inside the path reference. Both motion constructors keep a single slot for the path.
+
+** Gradients, text and filters
+
+Keep ~SVG.STOP~ for a plain color stop. ~SVG.STOP_WITH_CHILDREN~ takes a list of =animate=, =set=, =script= or =style= elements. A title or transform animation belongs to the gradient itself. Use ~SVG.GRADIENT_CHILD~ to put it in order among the stops.
+
+#+begin_src sml
+val fadingBar : default_flow =
+  HTML.SVG ([V.viewBox "0 0 160 24"],
+    [SVG.LINEAR_GRADIENT ([V.id "fade"],
+       [SVG.GRADIENT_CHILD (SVG.TITLE ([], "Fade to blue")),
+        SVG.STOP_WITH_CHILDREN ([V.offset "0", V.stopColor "red"],
+          [SVG.WITH_CHILDREN
+             (SVG.ANIMATE [V.attributeName "stop-color", V.to "blue",
+                           V.dur "2s", V.fill "freeze"],
+              [SVG.DESC ([], "Change the left edge from red to blue")])]),
+        SVG.STOP [V.offset "1", V.stopColor "white"]]),
+     SVG.RECT [V.width "160", V.height "24", V.fill "url(#fade)"]])
+#+end_src
+
+~SVG.TEXT_CHILD~ places resources, descriptions, scripts, style sheets and animations between [[https://www.w3.org/TR/SVG2/text.html#TextElement][text runs]]. Use ~SVG.TEXT_A~ for a link. It preserves the surrounding text rules, even inside a =tspan= or =textPath=.
+
+| Direct child                                | =text= | =tspan= | =textPath= |
+|---------------------------------------------+--------+---------+------------|
+| Text, =tspan=, =a=, descriptions, script, style | Yes    | Yes     | Yes        |
+| =pattern=                                    | Yes    | Yes     | Yes        |
+| =linearGradient=, =radialGradient=             | No     | No      | No         |
+| =animate=, =set=                              | Yes    | Yes     | Yes        |
+| =clipPath=, =marker=, =mask=                  | Yes    | No      | Yes        |
+| =textPath=, =animateMotion=, =animateTransform= | Yes    | No      | No         |
+
+#+begin_src sml
+val paintedText : default_flow =
+  HTML.SVG ([], [
+    SVG.DEFS ([], [SVG.LINEAR_GRADIENT ([V.id "ink"],
+      [SVG.STOP [V.offset "0", V.stopColor "navy"], SVG.STOP [V.offset "1", V.stopColor "teal"]])]),
+    SVG.TEXT ([V.y "20", V.fill "url(#ink)"], [SVG.STRING "Map"])])
+#+end_src
+
+Define gradients in ~SVG.DEFS~ and reference them from text. The parser and printer deliberately reject gradient definitions directly in text runs, including inside a text link. Chromium 147 kept those nodes in the DOM but failed to paint a rectangle that referenced them.
+
+~SVG.FILTER_CHILD~ places a title, description, metadata, script, =animate= or =set= among filter primitives. ~SVG.FE_WITH_CHILDREN~ attaches children to a primitive such as a blur.
+
+#+begin_src sml
+val softFocus : SVG.element =
+  SVG.FILTER ([V.id "soft"],
+    [SVG.FILTER_CHILD (SVG.TITLE ([], "Soft focus")),
+     SVG.FE_WITH_CHILDREN (SVG.FE_GAUSSIAN_BLUR [V.stdDeviation "0"],
+       [SVG.ANIMATE [V.attributeName "stdDeviation", V.to "6", V.dur "2s"]])])
+#+end_src
+
+Merge nodes, channel functions and lighting use their own child types.
+
+| Content                         | Constructor                                       |
+|---------------------------------+---------------------------------------------------|
+| Descriptions between merge nodes | ~SVG.MERGE_CHILD~                                 |
+| Children of one merge node       | ~SVG.FE_MERGE_NODE_WITH_CHILDREN~                 |
+| Descriptions between channels    | ~SVG.TRANSFER_CHILD~                              |
+| Children of one channel function | ~SVG.TRANSFER_WITH_CHILDREN~                      |
+| Children of a light source       | ~SVG.LIGHT_WITH_CHILDREN~                         |
+| Descriptions around one light    | ~SVG.LIGHT_WITH_SIBLINGS (prefix, light, suffix)~ |
+
+** Coverage limits
+
+The [[file:tests/svg-test.sml][SVG tests]] exercise all 63 × 63 pairs of element names, using the HTML interpretation at integration points. Additional cases cover links, required siblings, escaping and nested HTML. These checks cover structure. They do not test every attribute value, resolve references or predict browser rendering.
+
+Scripts and style sheets hold character data. Inline event handlers and standalone XML parsing are unsupported. Metadata uses a vocabulary of data elements with no schema validation. Invalid placement returns ~NONE~ during typed conversion or raises ~HTML.InvalidHTML~ when rendered. The default ~SVG.element~ and ~SVG.text~ types remain available. The lower-level ~element_in~ and ~text_in~ parameters now include both flow and phrasing contexts.
+
+Existing calls to ~svgIcon~ still emit the supplied string verbatim. When matching a raw icon, change ~SVG s~ to ~RAW_SVG s~. The typed parser always builds ~HTML.SVG~ for a supported drawing.
+
+* Image preloads
+
+A [[https://html.spec.whatwg.org/multipage/semantics.html#attr-link-imagesrcset][responsive image preload]] lets the browser choose a source before it reaches the corresponding image. Use the same candidates and sizes on both elements.
+
+#+begin_src sml
+val candidates = "hill.jpg 800w, hill-large.jpg 1600w"
+val preloadPhoto : head_content =
+  LINK (rel "preload" % asResource "image" % imageSrcset candidates % imageSizes "80vw")
+val preloadedPhoto : default_flow =
+  IMG (srcset candidates % sizes "80vw" % alt "A hill above Jingmen")
+#+end_src
+
+The compiler requires at least one of ~href~ and ~imageSrcset~. An optional ~href~ supplies a fallback URL. Width descriptors such as ~800w~ require ~imageSizes~. Pixel densities such as ~2x~ work without it. Parsed and printed link attributes are not revalidated. The library leaves URL selection and resource fetching to the browser.
+
+* Images and figures
+
+An ~IMG~ needs ~alt~ and at least one of ~src~ and ~srcset~. Supply both sources to provide a default URL alongside a set of candidates. Use ~alt ""~ for a decorative image. The library requires an explicit alternative even in cases where HTML permits omission.
+
+#+begin_src sml
+val icon : default_phrasing = IMG (srcset "mark.png 1x, mark@2x.png 2x" % alt "")
+val landscape : default_flow =
+  PICTURE (noAttrs,
+    [SOURCE (mimeType "image/avif" % srcset "hill.avif"),
+     SOURCE (media "(max-width: 600px)" % srcset "hill-crop.jpg")],
+    src "hill.jpg" % srcset "hill.jpg 800w, hill-large.jpg 1600w" %
+    sizes "80vw" % alt "A hill above Jingmen" % loading Lazy % decoding Async)
+val photo = FIGURE (noAttrs, FIGCAPTION (Last, noAttrs, [TEXT "Jingmen"]), [landscape])
+val photoHtml = HTMLPrint.render photo
+#+end_src
+
+~PICTURE~ takes the picture attributes, an ordered list of sources, and the attributes of exactly one fallback ~IMG~. For [[https://html.spec.whatwg.org/multipage/embedded-content.html#the-picture-element][scripts and templates after the image]], use ~PICTURE_WITH_SCRIPTS~. Both lists accept ~PICTURE_SCRIPT~ and ~PICTURE_TEMPLATE~. Only the first accepts ~SOURCE~.
+
+#+begin_src sml
+val preview : default_flow =
+  PICTURE_WITH_SCRIPTS (noAttrs, [SOURCE (srcset "hill.webp" % mimeType "image/webp")],
+    src "hill.jpg" % alt "A hill",
+    [PICTURE_SCRIPT (SCRIPT (src "preview.js"))])
+#+end_src
+
+A [[https://html.spec.whatwg.org/multipage/grouping-content.html#the-figure-element][figure]] has a separate caption slot. Choose ~First~ or ~Last~ for its position. Use ~FIGURE (noAttrs, NoCaption, [landscape])~ to omit it.
+
+Use density descriptors such as ~2x~ on their own, or width descriptors such as ~800w~ with ~sizes~. A lazy image can use ~sizes "auto"~. The browser interprets the candidate list and selects an image.
+
+#+begin_src sml
+val park : default_flow = IMG (src "park.png" % alt "Park entrances" % useMap "#entrances")
+val entrances : default_flow = MAP (name "entrances",
+  [AREA (href "/north/", "North gate", Rect (0, 0, 80, 40)),
+   AREA (href "/south/", "South gate", Circle (40, 120, 20)),
+   INERT_AREA (noAttrs, Default)])
+val mapHtml = HTMLPrint.render (fragment [park, entrances])
+#+end_src
+
+~AREA~ takes link attributes, alternative text, and a shape. ~INERT_AREA~ marks a region without a link. Use three or more coordinate pairs for a ~Polygon~. A server-side image map uses ~isMap~ inside an ~A~ with ~href~.
+
+* Scripts and fallback content
+
+Choose a constructor for the script kind. The constructor supplies the appropriate ~type~ attribute. External scripts require ~src~. Inline scripts take their source text directly.
+
+#+begin_src sml
+val app = HTMLPrint.document "en"
+  [TITLE (noAttrs, "Notes"),
+   IMPORT_MAP (noAttrs, "{\"imports\":{\"notes\":\"/notes.js\"}}"),
+   MODULE_SCRIPT (src "/app.js"),
+   SCRIPT (src "/legacy.js" % noModule % defer)]
+  [BODY_SCRIPT (INLINE_SCRIPT (noAttrs, "if (document.body && document.images.length < 2) console.log('Ready')")),
+   BODY_SCRIPT (INLINE_MODULE (noAttrs, "import 'notes'")),
+   BODY_SCRIPT (DATA_BLOCK (id "post", "application/json", "{\"title\":\"A & B\"}")),
+   NOSCRIPT (noAttrs, [P (noAttrs, [TEXT "Read the static archive."])])]
+#+end_src
+
+Use scripts directly in the head. Wrap them in ~BODY_SCRIPT~ in flow or phrasing content, ~LIST_SCRIPT~ between list items, or ~PICTURE_SCRIPT~ among picture sources. These wrappers add no markup. Use ~SELECT_NOSCRIPT~ for fallback options in a ~SELECT~ or ~OPTGROUP~.
+
+For [[https://html.spec.whatwg.org/multipage/scripting.html#the-noscript-element][head fallback content]], ~HEAD_NOSCRIPT~ accepts only ~LINK~, ~STYLE~, and ~META~. The type ~('location, 'script_policy) metadata~ distinguishes three contexts. The head permits all metadata. The script wrappers require ~scripts_only~. Inside ~HEAD_NOSCRIPT~, ~scripts_forbidden~ excludes all script variants, and the head-only constructors such as ~TITLE~ require an ordinary head.
+
+| Constructor         | Element-specific attributes                                             |
+|---------------------+-------------------------------------------------------------------------|
+| ~SCRIPT~            | ~src~, ~async~, ~defer~, ~noModule~, and external fetch options         |
+| ~MODULE_SCRIPT~     | ~src~, ~async~, and external fetch options                              |
+| ~INLINE_SCRIPT~     | ~noModule~, ~crossOrigin~, ~referrerPolicy~                             |
+| ~INLINE_MODULE~     | ~async~, ~crossOrigin~, ~referrerPolicy~                                |
+| ~IMPORT_MAP~        | Global attributes only. Supply the import map as a JSON string.         |
+| ~SPECULATION_RULES~ | Global attributes only. Supply the rules as a JSON string.              |
+| ~DATA_BLOCK~        | Global attributes only. Supply a non-JavaScript MIME type and the data. |
+
+External fetch options include ~crossOrigin~, ~referrerPolicy~, ~integrity~, ~fetchPriority~, and ~blockingRender~. Global attributes such as ~nonce~ work on all script kinds.
+
+** Raw text boundaries
+
+Use trusted program text. The renderer writes JavaScript, JSON, and CSS verbatim so that operators such as ~<~ and ~&&~ keep their meaning. It rejects a matching end tag even inside a string literal. Encode the less-than sign inside a JavaScript string as ~\x3C~ or in JSON as ~\u003C~. Double the backslash in SML string literals.
+
+The [[file:html-check.sml][raw text guards]] raise ~HTML.InvalidHTML~ if the text could close the surrounding element early or change how the browser interprets a script. For example, ~DATA_BLOCK~ cannot specify a JavaScript type. The renderer never fetches resources.
+
+
+** Descendant restrictions
+
+The ~content_node~ alias gives the underlying ~element~ datatype the same context for ordinary blocks and headings. ~SUMMARY~ separates the two so that headings can appear alongside phrasing content. The compiler still excludes other blocks.
+
+Four more phantom parameters each track one independent restriction. Ordinary containers pass all four through, so a ~DIV~ or a ~SPAN~ cannot hide a forbidden descendant.
+
+| Ancestor               | Excluded anywhere inside it |
+|------------------------+-----------------------------|
+| ~HEADER~ or ~FOOTER~   | ~HEADER~ and ~FOOTER~       |
+| ~DFN~                  | ~DFN~                       |
+| ~PROGRESS~             | ~PROGRESS~                  |
+| ~AUDIO~ or ~VIDEO~     | ~AUDIO~ and ~VIDEO~         |
+
+For example, ~HEADER (noAttrs, [DIV (noAttrs, [FOOTER (noAttrs, [])])])~ fails to type-check. Siblings are independent. A template starts a fresh tree, so its contents may have a footer even when the template appears inside a header. ~HTMLParser.fromParseTree~ checks these same restrictions on incoming trees and returns ~NONE~ for a violation.
+
+The ~node~ alias and the three aliases above fix all four parameters to the unrestricted outer context. For example, a ~default_phrasing~ node may contain a ~DFN~, so the compiler cannot accept it as a child of another ~DFN~. Let SML infer the type of ~word~ below and annotate the enclosing node. A function such as ~byline~ also lets each use choose its own context.
+
+#+begin_src sml
+val word = SPAN (noAttrs, [TEXT "SML"])
+val definition : default_phrasing = DFN (noAttrs, [word])
+
+fun byline author = SPAN (class "author", [TEXT author])
+val banner : default_flow = HEADER (noAttrs, [byline "Lee"])
+val credit : default_flow = P (noAttrs, [byline "Lee"])
+#+end_src
+
+** Attribute checks
+
+#+begin_src sml
+val avatar : default_flow = IMG (src "avatar.jpg" % alt "")
+val cover : default_flow = IMG (width 320 % alt "Notes & essays" % src "cover.jpg")
+val meta : head_content = META (name "description" % content "Notes & essays")
+val search : default_flow = INPUT (inputType Search % autocomplete Off % autofocus)
+#+end_src
+
+The ~width~ and ~height~ functions take integers. The renderer writes an HTML minus sign for negative integers. An image with ~useMap~ or ~controls~ requires a context that allows interactive content.
+
+| Element                     | Supported element-specific attributes                                                                                                                      |
+|-----------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| =A=                         | ~href~, ~rel~, ~hreflang~, ~mimeType~, ~target~, ~download~, ~ping~, ~referrerPolicy~                                                                      |
+| =AREA=                      | Requires ~href~ and accepts the other link attributes. Its arguments supply the alternative text and shape.                                                |
+| =MAP=                       | Requires ~name~.                                                                                                                                           |
+| =LINK=                      | ~href~ or ~imageSrcset~ with ~rel~ or ~linkItemProp~. See [[*Image preloads][image preloads]] and the resource attributes below.                           |
+| =IMG=                       | ~alt~, ~src~, ~srcset~, ~sizes~, ~width~, ~height~, ~loading~, ~decoding~, ~crossOrigin~, ~referrerPolicy~, ~fetchPriority~, ~useMap~, ~isMap~, ~controls~ |
+| =SOURCE= in =PICTURE=       | Requires ~srcset~. Also accepts ~sizes~, ~media~, ~mimeType~, ~width~, and ~height~.                                                                       |
+| =SCRIPT= and variants       | See [[*Scripts and fallback content][scripts and fallback content]].                                                                                       |
+| =STYLE=                     | ~media~ and ~blockingRender~                                                                                                                               |
+| =META=                      | ~utf8~ alone, or ~content~ together with ~name~, ~httpEquiv~ or ~metaItemProp~. Also accepts ~media~.                                                      |
+| =Q=                         | ~cite~ on both ~Q~ and ~BLOCKQUOTE~                                                                                                                        |
+| =DATA=                      | Requires ~value~.                                                                                                                                          |
+| =INS= and =DEL=             | ~cite~ and ~datetime~                                                                                                                                      |
+| =BDO=                       | Requires ~dir Ltr~ or ~dir Rtl~.                                                                                                                           |
+| =TIME_WITH_CONTENT=         | Requires ~datetime~.                                                                                                                                       |
+| =TIME= and =LABEL=          | ~datetime~ and ~labelFor~, respectively                                                                                                                    |
+| =BUTTON=                    | ~name~, ~buttonType~, ~disabled~, ~formId~, ~inputValue~, ~command~, ~commandFor~ and submitter attributes                                                 |
+| =INPUT=                     | ~name~, ~inputType~, ~autocomplete~, ~placeholder~, ~listId~, ~inputValue~, ~formId~, ~dirName~, ~switch~. See [[*Inputs and labels][inputs and labels]].  |
+| =IMAGE_INPUT=               | Requires ~src~ and ~alt~. Also accepts ~width~, ~height~, ~inputName~, ~disabled~, ~formId~ and submitter attributes.                                      |
+| =Head_BASE=                 | ~href~, ~target~                                                                                                                                           |
+| =TEMPLATE=, =Head_TEMPLATE= | ~templateFor~, ~shadowRootMode~, ~shadowRootDelegatesFocus~, ~shadowRootClonable~, ~shadowRootSerializable~, ~shadowRootSlotAssignment~, ~shadowRootCustomElementRegistry~ |
+| =SLOT=                      | ~name~                                                                                                                                                     |
+| =OL=                        | ~start~, ~reversed~, ~listType~                                                                                                                            |
+| =LI=                        | ~itemValue~ in ~OL~ only.                                                                                                                                  |
+| =COL=, =COLGROUP_SPAN=      | ~span~                                                                                                                                                     |
+| =TH=, =TD=                  | ~colSpan~, ~rowSpan~, ~headers~. Only ~TH~ accepts ~scope~ and ~abbr~.                                                                                     |
+| =FORM=                      | ~name~, ~action~, ~method~, ~autocomplete~, ~target~, ~noValidate~, ~encType~, ~formRel~, ~acceptCharset~                                                  |
+| =FIELDSET=                  | ~name~, ~disabled~, ~formId~                                                                                                                               |
+| =TEXTAREA=                  | ~name~, ~autocomplete~, ~placeholder~, ~rows~, ~cols~, ~disabled~, ~required~, ~formId~, ~readOnly~, ~minLength~, ~maxLength~, ~wrap~, ~dirName~           |
+| =OUTPUT=                    | ~name~, ~outputFor~, ~formId~                                                                                                                              |
+| =SELECT=                    | ~name~, ~autocomplete~, ~selectSize~, ~disabled~, ~required~, ~formId~, ~multiple~                                                                         |
+| =OPTION=, =OPTGROUP=        | ~label~, ~disabled~. Only ~OPTGROUP_WITH_LEGEND~ can omit the group label. ~OPTION~ also accepts ~selected~ and ~value~.                                   |
+| =DIALOG=                    | ~isOpen~, ~closedBy~                                                                                                                                       |
+| =DETAILS=                   | ~isOpen~, ~name~                                                                                                                                           |
+| =METER=                     | Requires ~value~. Also accepts ~min~, ~max~, ~low~, ~high~, ~optimum~.                                                                                     |
+| =PROGRESS=                  | ~value~, ~max~                                                                                                                                             |
+| =AUDIO=, =VIDEO=            | ~src~, ~preload~, ~loop~, ~muted~, ~autoplay~, ~crossOrigin~, ~loading~, ~controls~. ~VIDEO~ also accepts ~poster~, ~width~, ~height~, ~playsInline~.      |
+| =MEDIA_SOURCE=              | Requires ~src~. Also accepts ~media~ and ~mimeType~.                                                                                                       |
+| =TRACK=                     | Requires ~src~. Also accepts ~label~, ~srcLang~, ~kind~, ~defaultTrack~.                                                                                   |
+| =IFRAME=                    | ~src~, ~srcdoc~, ~frameName~, ~width~, ~height~, ~sandbox~, ~allow~, ~allowFullscreen~, ~referrerPolicy~, ~loading~                                        |
+| =OBJECT=                    | Requires ~data~. Also accepts ~frameName~, ~formId~, ~mimeType~, ~width~, ~height~.                                                                        |
+| =EMBED=                     | ~src~, ~width~, ~height~, ~mimeType~                                                                                                                       |
+| =CANVAS=                    | ~width~, ~height~                                                                                                                                          |
+
+~LINK~ also accepts ~asResource~, ~media~, ~hreflang~, ~mimeType~, ~linkSizes~, ~linkDisabled~, ~linkColor~, ~blockingRender~, ~crossOrigin~, ~referrerPolicy~, ~fetchPriority~ and ~integrity~. Use ~BODY_META~ with ~metaItemProp~ in phrasing content. ~BODY_LINK~ accepts ~linkItemProp~ or a list of [[https://html.spec.whatwg.org/multipage/links.html#body-ok][link relations permitted in the body]]. Parsed relation names are preserved for the browser.
+
+~BUTTON~, ~INPUT~ and ~IMAGE_INPUT~ accept ~formAction~, ~formMethod~, ~formEncType~, ~formNoValidate~, ~formTarget~, ~popoverTarget~ and ~popoverTargetAction~. Element placement is typed. The browser interprets the attributes that apply to the selected input mode.
+
+*** Global attributes
+
+The [[file:html-attrs.sml][HTML_ATTRIBUTES signature]] lists the [[https://html.spec.whatwg.org/multipage/dom.html#global-attributes][global attributes]]. Use dedicated setters for common ARIA properties, or pass a suffix to ~aria~ or ~dataAttr~. Dynamic suffixes accept lowercase ASCII letters, digits, hyphens, underscores, periods and colons.
+
+#+begin_src sml
+val expand : default_flow =
+  BUTTON (tabIndex 0 % ariaControls "panel" % ariaExpanded false %
+          aria "keyshortcuts" "Enter" % dataAttr "panel" "notes", [TEXT "Show notes"])
+val citation : default_flow =
+  BLOCKQUOTE (cite "/source" % itemProp "text", [P (noAttrs, [TEXT "An excerpt."])])
+#+end_src
+
+The renderer preserves attribute order and keeps ~id~ strings verbatim. Explicit ~tabIndex~ attributes on parsed or printed markup are left to the browser. The template's own attributes belong to its parent context. The contents start a separate tree.
+
+~on "click" "showPanel()"~ sets ~onclick~. ~bodyEvent "afterprint" "reset()"~ sets a handler specific to ~BODY~. Both check event names against the HTML index. Only use trusted code in handlers and trusted CSS in ~style~. HTML escaping preserves the strings for the browser to interpret.
+
+*** Required and duplicate attributes
+
+The compiler checks the required slots and detects repeated setters with dedicated slots, including ~tabIndex~. Setters such as ~dataAttr~ and ~aria~ supply names at runtime. The ~%~ operator raises ~HTML.InvalidHTML~ when an additional attribute duplicates another name, including an alias such as ~ariaLabel~ and ~aria "label"~. Parsed input preserves repeated attributes; browsers use the first occurrence.
+
+Consider ~href "/" % class "nav" % href "/posts/"~. The first ~href~ uses the slot for the link destination. The ~class~ attribute leaves that slot unchanged, so the compiler rejects the second ~href~. It also rejects ~P (href "/", [])~ because a paragraph has no ~href~ slot, and ~IMG (src "avatar.jpg")~ because the image lacks ~alt~.
+
+*** Reading an attribute signature
+
+A name starting with an apostrophe is an SML type variable. In the signature of ~class~, the first two rows show eight slots, in order, for ~class~, ~id~, ~title~, ~hidden~, ~lang~, ~nonce~, ~dir~, and ~slot~.
+
+#+begin_example
+'free * 'id * 'title * 'hidden * 'lang * 'nonce * 'direction * 'slot
+'used * 'id * 'title * 'hidden * 'lang * 'nonce * 'direction * 'slot
+#+end_example
+
+Only the first slot changes. Repeating ~'id~ in both rows means the state of ~id~ must stay the same. The other groups of attributes also pass through unchanged. The compiler infers all these types when you write ~class "intro"~. SML/NJ may print shorter names such as ~'a~ and ~'b~. Within one signature entry, look for the positions that share a variable.
+
+The ~%~ operator connects the output state of its left operand to the input state of its right operand. It adds a temporary marker to each slot to distinguish a free slot from a used one. A constructor checks which attributes are required and accepts either state for optional attributes.
+
+For ~IMG~, ~src~ and ~srcset~ have separate duplicate checks and share a requirement. Either setter satisfies that requirement. The ~alt~ requirement is independent.
+
+The placement check also uses a repeated variable. Every setter and ~noAttrs~ use ~'placement * 'placement~. A paragraph requires ~flow_content * 'content_category~, so its content category must be ~flow_content~. A link uses the same technique to require ~interactive_allowed~. These checks apply to public constructors even when a pattern supplies their attributes.
+
+[[https://ocsigen.org/tyxml/latest/tyxml/Tyxml_html/index.html][TyXML's functional API]] also checks which attributes each element accepts and what types their values must have. Its ~img~ function takes ~src~ and ~alt~ as required arguments. Other attributes go in a list whose type permits repeated occurrences of ~a_href~. In this library, ~%~ lets the compiler catch such duplicates.
+
+** Wrapping a heading and a summary in one link
+
+#+begin_src sml
+val story : default_flow =
+  A (href "/jingmen/",
+     [H2 (noAttrs, [TEXT "A weekend in Jingmen"]), P (noAttrs, [TEXT "A trip with friends."])])
+val preview = DIV (noAttrs, [story])
+#+end_src
+
+The HTML standard gives links a [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element][transparent content model]]. In the signature of ~A~, the children and the result share the same ~'content_category~. To check the category, imagine removing the link and leaving its children in place. A ~DIV~ accepts the heading and paragraph in this example. A ~P~ accepts neither, so it cannot contain that link. A link around a date, such as ~P (noAttrs, [A (noAttrs, [TIME (noAttrs, "March 24")])])~, works in a paragraph.
+
+The interactive policy applies even when the category fits. Containers such as ~DIV~, ~P~, and ~SPAN~ preserve ~'interactive_policy~. In ~A (noAttrs, [DIV (noAttrs, [P (noAttrs, [A (noAttrs, [TEXT "Link"])])])])~, the outer link sets the policy to ~interactive_forbidden~. The inner link requires ~interactive_allowed~, so the compiler rejects it.
+
+** Checks on existing markup
+
+The renderer escapes ordinary text and attribute values. It inserts the strings passed to ~toHtmlNode~ and ~svgIcon~ verbatim. When matching ~RAW html~ or ~RAW_SVG icon~, read the original strings with ~rawString html~ or ~svgString icon~. The wrapped values carry the original placement constraints. The compiler checks where these fragments appear but cannot check the markup inside them. A fragment from ~toHtmlNode~ requires an outer flow context, so it cannot appear under a link, form, label, or any of the four restricted ancestor groups. Use ~svgIcon~ only for SVG icons you have verified contain no interactive elements or forms.
+
+* References
+
+- The [[https://www.w3.org/TR/SVG2/][SVG 2 specification]] describes drawing elements. [[https://www.w3.org/TR/filter-effects-1/][Filter Effects]] covers filter primitives. [[https://svgwg.org/specs/animations/][SVG Animations]] defines timing, interpolation and motion paths. The HTML Living Standard defines [[https://html.spec.whatwg.org/multipage/embedded-content-other.html#svg-2][inline SVG placement]], [[https://html.spec.whatwg.org/multipage/parsing.html#html-integration-point][HTML integration points]] and [[https://html.spec.whatwg.org/multipage/parsing.html#adjust-svg-attributes][attribute name adjustments]].
+- The SVG 2 [[https://www.w3.org/TR/SVG2/attindex.html][attribute index]], [[https://www.w3.org/TR/SVG2/styling.html#PresentationAttributes][presentation attribute table]], [[https://www.w3.org/TR/SVG2/pservers.html#Gradients][gradient definitions]] and [[https://www.w3.org/TR/SVG2/text.html][text elements]] describe the attribute names and child models used here.
+- [[https://www.w3.org/TR/mathml-core/][MathML Core]] defines mathematical elements and attributes. The [[https://html.spec.whatwg.org/multipage/embedded-content-other.html#mathml][MathML section of the HTML Living Standard]] defines where the root fits in HTML.
+- The WHATWG [[https://html.spec.whatwg.org/multipage/indices.html#elements-3][element index]] and [[https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element][content model for links]] describe the elements covered in the roadmap and the rules for content inside links.
+- The HTML Living Standard defines [[https://html.spec.whatwg.org/multipage/embedded-content.html#the-img-element][image attributes]], [[https://html.spec.whatwg.org/multipage/images.html#srcset-attributes][candidate lists]], and [[https://html.spec.whatwg.org/multipage/image-maps.html][image maps]].
+- The [[https://html.spec.whatwg.org/multipage/scripting.html#the-script-element][script attribute table]] and [[https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements][script text restrictions]] guide the script constructors and renderer.
+- Martin Elsman and Ken Friis Larsen, [[https://elsman.com/pdf/padl2004.pdf#page=5][Typing XHTML Web Applications in ML]] (2004). Figure 2 shows how phantom types express nesting constraints in Standard ML. [[https://elsman.com/pdf/padl2004.pdf#page=8][Section 3, Figure 3]] shows how ~%~ combines attributes and prevents duplicates.
+- [[https://dev.realworldocaml.org/files-modules-and-programs.html#designing-with-modules][Designing with Modules]] in /Real World OCaml/ discusses when to expose constructors for pattern matching and how to design an interface around its uses.
+- The SML/NJ [[https://github.com/smlnj/smlnj/blob/main/smlnj-lib/HTML4/html4.sig][HTML4 signature]] inspired the element constructors and their argument order.

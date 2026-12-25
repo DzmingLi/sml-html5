@@ -1,0 +1,31 @@
+local
+  $(SML_LIB)/basis/basis.mlb
+  $(SML_LIB)/mllpt-lib/ml-lpt-lib.mlb
+  ../Calendar/calendar.mlb
+  html-check.sml
+  html-attrs.sml
+  html-syntax.sml
+  mathml.sml
+  svg.sml
+  html.sml
+  html-print.sml
+  html-entities.sml
+  html.g.sml
+  html.l.sml
+  html-parser.sml
+  html-lib.sml
+in
+  signature MATHML
+  signature SVG
+  signature HTML_ATTRIBUTES
+  signature HTML
+  signature HTML_PRINT
+  signature HTML_PARSER
+  structure Calendar
+  structure MathML
+  structure SVG
+  structure HTMLAttrs
+  structure HTML
+  structure HTMLPrint
+  structure HTMLParser
+end

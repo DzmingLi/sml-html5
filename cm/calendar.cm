@@ -1,0 +1,17 @@
+(* Mirror Calendar's MLB exports and keep its Date and Time private. *)
+Library
+  structure Calendar
+is
+  $/basis.cm
+  standard-date.cm
+  ../../Calendar/date/month.sig
+  ../../Calendar/date/month.sml
+  ../../Calendar/date/weekday.sig
+  ../../Calendar/date/weekday.sml
+  ../../Calendar/date/date.sig
+  ../../Calendar/date/date.sml
+  ../../Calendar/time/time-of-day.sig
+  ../../Calendar/time/time-of-day.sml
+  ../../Calendar/time/time.sig
+  ../../Calendar/time/time.sml
+  ../../Calendar/calendar.sml
