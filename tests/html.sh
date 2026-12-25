@@ -1,8 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
-if ! command -v mlton >/dev/null; then
-  exec nix shell --offline nixpkgs#mlton -c sh tests/html.sh
+if ! command -v mlton >/dev/null || ! command -v ml-ulex >/dev/null || ! command -v ml-antlr >/dev/null; then
+  exec nix shell --offline nixpkgs#mlton nixpkgs#smlnj -c sh tests/html.sh
 fi
 
 tmp=$(mktemp -d)
@@ -17,13 +17,9 @@ cp cm/*.cm cm/*.sml "$tmp/sml-html/cm/"
 cp html-lib.cm html-lib.mlb html.g html.l html*.sml mathml.sml svg.sml "$tmp/sml-html/"
 cat tests/html-test.sml tests/html-parser-test.sml tests/mathml-test.sml tests/svg-test.sml > "$tmp/sml-html/example.sml"
 cd "$tmp/sml-html"
-# Regenerate when possible. MLton can also use the distributed SML files.
-if command -v ml-ulex >/dev/null; then
-  ml-ulex html.l
-fi
-if command -v ml-antlr >/dev/null; then
-  ml-antlr html.g
-fi
+# MLton builds use the generated sources, so regenerate them first.
+ml-ulex html.l
+ml-antlr html.g
 cat > check.mlb <<'MLB'
 $(SML_LIB)/basis/basis.mlb
 html-lib.mlb

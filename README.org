@@ -133,7 +133,7 @@ For example, ~<p>One<p>Two</p>~ produces two sibling paragraphs. The [[file:html
 
 Use the parser with the elements and attributes supported by this library. It accepts the short HTML doctype, embedded [[*MathML][MathML]] expressions, and inline [[*SVG][SVG]] graphics. Markup that the grammar or the typed constructors cannot represent still returns ~NONE~. The parser does not implement full browser error recovery, sanitize markup, or execute scripts.
 
-After changing ~html.l~ or ~html.g~, run ~ml-ulex html.l~ or ~ml-antlr html.g~ respectively. The library includes both generated files, ~html.l.sml~ and ~html.g.sml~, for builds without the generators. The [[https://smlnj.org/doc/ml-lpt/manual.pdf][ML-LPT manual]] describes both specification languages and the runtime.
+The ~html.l.sml~ and ~html.g.sml~ files are generated build artifacts and are not tracked. Before building with ~html-lib.mlb~ or a CM build that disables plugins, run ~ml-ulex html.l~ and ~ml-antlr html.g~. The CM library can invoke both generators automatically when they are available. The [[https://smlnj.org/doc/ml-lpt/manual.pdf][ML-LPT manual]] describes both specification languages and the runtime.
 
 
 * Heading groups
